@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>オノマトペマップ＆声のドラマラリー</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { font-family: 'Hiragino Sans', 'メイリオ', sans-serif; margin: 0; padding: 15px; background: #f0f4f8; color: #333; }
+#app { max-width: 500px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); min-height: 560px; position: relative; }
+
+.screen { display: none; }
+.screen.active { display: block; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.top-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.streak-badge { background: linear-gradient(135deg, #ff6b6b, #ff922b); color: #fff; font-weight: bold; font-size: 0.85rem; padding: 6px 14px; border-radius: 20px; }
+.home-header { text-align: center; margin-bottom: 18px; }
+.home-header h1 { color: #ff5e7e; margin: 0; font-size: 1.6rem; }
+.home-header p { color: #666; font-size: 0.8rem; margin: 4px 0 0; }
+
+.main-menu { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.menu-btn { display: flex; flex-direction: column; align-items: center; padding: 14px; border: none; border-radius: 16px; cursor: pointer; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.08); width: 100%; }
+.menu-btn:active { transform: scale(0.98); }
+.primary-btn { background: linear-gradient(135deg, #4dabf7, #339af0); }
+.drama-btn { background: linear-gradient(135deg, #ff5e7e, #e64980); }
+.secondary-btn { background: linear-gradient(135deg, #ff922b, #fcc419); }
+.dex-btn { background: linear-gradient(135deg, #845ef7, #be4bdb); }
+.btn-icon { font-size: 1.8rem; pointer-events: none; }
+.btn-title { font-size: 1.05rem; font-weight: bold; pointer-events: none; }
+.btn-sub { font-size: 0.72rem; opacity: 0.92; margin-top: 2px; pointer-events: none; }
+
+.home-stats { text-align: center; background: #fff0f6; padding: 10px; border-radius: 12px; color: #d6336c; font-weight: bold; font-size: 0.85rem; }
+.back-btn { background: #f1f3f5; border: none; color: #495057; font-weight: bold; cursor: pointer; padding: 6px 14px; border-radius: 20px; margin-bottom: 12px; font-size: 0.85rem; }
+.back-btn:hover { background: #e9ecef; }
+
+.btn { padding: 12px 18px; font-size: 0.92rem; font-weight: bold; border: none; border-radius: 50px; cursor: pointer; }
+.btn.primary { background: #4dabf7; color: #fff; }
+.btn.danger { background: #ff6b6b; color: #fff; }
+.btn.success { background: #51cf66; color: #fff; font-size: 1rem; width: 100%; margin-top: 10px; }
+.btn:disabled { background: #ccc; cursor: not-allowed; }
+.btn-sm { padding: 5px 10px; font-size: 0.75rem; border: none; border-radius: 6px; cursor: pointer; background: #ff6b6b; color: #fff; }
+
+.status-box { background: #e7f5ff; padding: 15px; border-radius: 14px; margin: 12px 0; }
+.meter { margin-bottom: 6px; font-weight: bold; color: #1971c2; }
+.control-panel { display: flex; justify-content: center; gap: 10px; }
+
+.modal { position: absolute; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; z-index: 2000; border-radius: 24px; }
+.modal.hidden { display: none; }
+.modal-content { background: #fff9db; border: 3px solid #fcc419; border-radius: 20px; padding: 20px; text-align: center; width: 85%; }
+.pop-icon { font-size: 4rem; margin: 10px 0; }
+.uploaded-img { width: 100%; max-height: 120px; object-fit: cover; border-radius: 8px; margin: 10px 0; }
+
+.map-header { display: flex; justify-content: space-between; align-items: center; }
+#map-container { position: relative; height: 390px; border-radius: 16px; overflow: hidden; margin-top: 5px; background: #e9ecef; }
+#map { height: 100%; width: 100%; }
+.leaflet-tile-pane { filter: saturate(1.8) brightness(1.06) contrast(0.92) hue-rotate(-12deg); }
+#fog-overlay { position: absolute; inset: 0; background: rgba(255,255,255,0.92); z-index: 1000; display: flex; align-items: center; justify-content: center; pointer-events: none; transition: opacity 0.6s; }
+.fog-message { text-align: center; font-weight: bold; background: #fff; padding: 12px 20px; border-radius: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+
+.dex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dex-card { border-radius: 12px; padding: 10px 4px; text-align: center; border: 2px solid #e9ecef; }
+.dex-card.unlocked { background: #fff9db; border-color: #fcc419; }
+.dex-card.locked { background: #f1f3f5; color: #adb5bd; }
+.dex-icon { font-size: 2rem; }
+.dex-name { font-size: 0.78rem; font-weight: bold; color: #333; }
+.dex-card.locked .dex-name { color: #868e96; }
+.dex-hint { font-size: 0.65rem; color: #868e96; }
+
+.drama-panel { background: #252136; color: #f8f9fa; border-radius: 18px; padding: 16px; }
+.drama-mode-btns { display: flex; gap: 8px; margin-bottom: 12px; }
+.drama-mode-btn { flex: 1; padding: 8px; border-radius: 10px; border: 2px solid transparent; background: #3b3354; color: #dee2e6; font-size: 0.75rem; font-weight: bold; cursor: pointer; }
+.drama-mode-btn.active { border-color: #ff6b6b; background: #4c2d4a; color: #fff; }
+.stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.stamp-slot { background: #1b1829; border: 2px dashed #5c527a; border-radius: 12px; padding: 8px 4px; text-align: center; cursor: pointer; }
+.stamp-slot.done { border: 2px solid #ff6b6b; background: #3b2438; }
+.spot-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #362f4d; border: 1px solid #524873; color: #fff; padding: 12px; border-radius: 12px; cursor: pointer; margin-bottom: 8px; text-align: left; }
+.spot-btn.completed { border-color: #51cf66; background: #243b35; }
+.script-card { background: #1b1829; border-radius: 14px; padding: 14px; margin-bottom: 12px; border-left: 4px solid #ff6b6b; }
+.direction-box { background: #422436; border: 1px solid #ff8787; color: #ffc9c9; padding: 8px; border-radius: 8px; font-size: 0.8rem; font-weight: bold; margin: 8px 0; }
+.dialogue-box { background: #2b2640; padding: 12px; border-radius: 10px; margin-bottom: 8px; }
+.theater-stage { background: #181424; border: 2px solid #fcc419; border-radius: 16px; padding: 18px; text-align: center; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top-bar"><div class="streak-badge">🔥 連続 <span id="streakDisplay">0</span> 日</div></div>
+
+  <!-- 1. ホーム画面 -->
+  <div id="homeScreen" class="screen active">
+    <div class="home-header">
+      <h1>🎵 オノマトペマップ</h1>
+      <p>街の音を集め、声のドラマを地図に刻もう！</p>
+    </div>
+    <div class="main-menu">
+      <button type="button" id="btnGoRecord" class="menu-btn primary-btn">
+        <span class="btn-icon">🎤</span>
+        <span class="btn-title">音をさがして録音する</span>
+        <span class="btn-sub">環境音から全12種のキャラを発見しよう</span>
+      </button>
+      <button type="button" id="btnGoDrama" class="menu-btn drama-btn">
+        <span class="btn-icon">💔</span>
+        <span class="btn-title">声のラジオドラマ『サヨナラの足音』</span>
+        <span class="btn-sub">4つの場所でセリフを吹き込みスタンプを押そう</span>
+      </button>
+      <button type="button" id="btnGoMap" class="menu-btn secondary-btn">
+        <span class="btn-icon">🗺️</span>
+        <span class="btn-title">じぶんのオノマトペマップをみる</span>
+        <span class="btn-sub">集めたキャラとドラマの足跡を地図でみる</span>
+      </button>
+      <button type="button" id="btnGoDex" class="menu-btn dex-btn">
+        <span class="btn-icon">📖</span>
+        <span class="btn-title">じぶんのキャラクター図鑑をみる</span>
+        <span class="btn-sub">全12種類のコレクション達成度</span>
+      </button>
+    </div>
+    <div class="home-stats">🏆 図鑑: <span id="homeCount">0</span>/12種 ｜ 💔 ドラマ: <span id="homeDramaCount">0</span>/4スポット</div>
+  </div>
+
+  <!-- 2. オノマトペ録音画面 -->
+  <div id="recordScreen" class="screen">
+    <button type="button" class="back-btn" data-target="homeScreen">◀ ホームに戻る</button>
+    <h2>🎤 音をキャッチしよう</h2>
+    <div class="status-box">
+      <div class="meter">音量: <span id="dbDisplay">-∞</span> dBFS (<span id="ampText">静寂</span>)</div>
+      <div class="meter">周波数: <span id="hzDisplay">0</span> Hz</div>
+      <div style="margin-top:10px;"><label style="font-size:0.8rem;">📷 写真を添付（任意）</label><br><input type="file" id="photoInput" accept="image/*"></div>
+    </div>
+    <div class="control-panel">
+      <button type="button" id="startBtn" class="btn primary">録音スタート</button>
+      <button type="button" id="stopBtn" class="btn danger" disabled>録音完了・解析</button>
+    </div>
+    <div id="discoveryModal" class="modal hidden">
+      <div class="modal-content">
+        <div style="color:#e67700; font-weight:bold;">🎉 NEW CHARACTER GET!</div>
+        <div id="modalIcon" class="pop-icon">❓</div>
+        <h3 id="modalName">-</h3>
+        <p id="modalGroup" style="font-size:0.8rem; color:#868e96;">-</p>
+        <p id="modalDesc">-</p>
+        <div id="modalPhoto"></div>
+        <button type="button" id="releaseToMapBtn" class="btn success">🗺️ マップに放つ！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. マップ画面 -->
+  <div id="mapScreen" class="screen">
+    <div class="map-header">
+      <button type="button" class="back-btn" data-target="homeScreen">◀ ホームに戻る</button>
+      <button type="button" id="clearDataBtn" class="btn-sm">全データリセット</button>
+    </div>
+    <div id="map-container">
+      <div id="map"></div>
+      <div id="fog-overlay"><div class="fog-message">☁️ まだ記録がありません<br>録音すると雲が晴れます！</div></div>
+    </div>
+  </div>
+
+  <!-- 4. 図鑑画面 -->
+  <div id="dexScreen" class="screen">
+    <button type="button" class="back-btn" data-target="homeScreen">◀ ホームに戻る</button>
+    <h2 style="text-align:center; color:#7950f2; margin-top:0;">📖 じぶんのキャラクター図鑑</h2>
+    <div id="dexGrid" class="dex-grid"></div>
+  </div>
+
+  <!-- 5. ドラマホーム画面 -->
+  <div id="dramaHomeScreen" class="screen">
+    <button type="button" class="back-btn" data-target="homeScreen">◀ ホームに戻る</button>
+    <div class="drama-panel">
+      <h2 style="margin:0 0 6px; color:#ffd43b; text-align:center;">💔 サヨナラの足音</h2>
+      <div class="drama-mode-btns">
+        <button type="button" id="modeSoloBtn" class="drama-mode-btn active">🎧 おひとり様（相手自動）</button>
+        <button type="button" id="modeDuoBtn" class="drama-mode-btn">👫 ふたりで名演技</button>
+      </div>
+      <div class="stamp-grid" id="stampGrid"></div>
+      <div id="spotList"></div>
+      <button type="button" id="openTheaterBtn" class="btn success" disabled>🎬 4つ集めて完成させる</button>
+    </div>
+  </div>
+
+  <!-- 6. ドラマ収録画面 -->
+  <div id="dramaRecScreen" class="screen">
+    <button type="button" class="back-btn" data-target="dramaHomeScreen">◀ スタンプ台紙に戻る</button>
+    <div class="drama-panel">
+      <h3 id="recSpotTitle" style="margin:0 0 8px; color:#ffd43b;">-</h3>
+      <div class="script-card">
+        <div id="recSituation" style="font-size:0.8rem; color:#ced4da;">-</div>
+        <div id="recDirection" class="direction-box">-</div>
+        <div class="dialogue-box">
+          <div style="font-size:0.72rem; color:#fcc419; font-weight:bold;">🎤 あなたのセリフ枠</div>
+          <div id="recUserLine" style="font-weight:bold; margin-top:3px;">-</div>
+        </div>
+        <div class="dialogue-box" style="border-left:3px solid #4dabf7;">
+          <div style="font-size:0.72rem; color:#74c0fc; font-weight:bold;">📱 相手の返信</div>
+          <div id="recPartnerLine" style="font-size:0.86rem; color:#d0ebff; margin-top:3px;">-</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="startUserRecBtn" class="btn danger" style="flex:1;">🔴 自分の声を録音</button>
+        <button type="button" id="stopDramaRecBtn" class="btn" style="flex:1; background:#fcc419; color:#000;" disabled>⏹ ストップ</button>
+      </div>
+      <div id="userPreview" style="margin-top:6px;"></div>
+
+      <div id="duoPartnerBox" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #5c527a;">
+        <button type="button" id="startPartnerRecBtn" class="btn primary" style="width:100%;">🔵 相手役の声を録音</button>
+        <div id="partnerPreview" style="margin-top:6px;"></div>
+      </div>
+
+      <button type="button" id="saveSpotBtn" class="btn success" disabled>✅ スタンプを押して地図に記録！</button>
+    </div>
+  </div>
+
+  <!-- 7. シアター画面 -->
+  <div id="theaterScreen" class="screen">
+    <button type="button" id="btnExitTheater" class="back-btn">◀ スタンプ台紙に戻る</button>
+    <div class="theater-stage">
+      <h2 style="margin:4px 0; color:#ffd43b;">『サヨナラの足音』</h2>
+      <div style="min-height:110px; background:#252136; border-radius:12px; padding:14px; margin:14px 0; display:flex; flex-direction:column; justify-content:center;">
+        <div id="stageSpeaker" style="font-size:0.8rem; color:#ff8787; font-weight:bold; margin-bottom:6px;">再生ボタンを押してください</div>
+        <div id="stageLine" style="font-weight:bold; line-height:1.5;">4つの声と効果音が1本のドラマになります。</div>
+      </div>
+      <button type="button" id="playFullDramaBtn" class="btn success">▶ ラジオドラマを通しで再生する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const characterMatrix = [
+    [{ code:"A", name:"マメクジラ", icon:"🐭", desc:"小さな風の音、ぼそぼそ", group:"低音×小" }, { code:"B", name:"ブーンベア", icon:"🐻", desc:"エンジン音、ブーン", group:"低音×中" }, { code:"C", name:"ダイジシン", icon:"🌋", desc:"雷、ドーン", group:"低音×大" }],
+    [{ code:"D", name:"ポコパッカー", icon:"💧", desc:"小さな水音、ぽこぽこ", group:"中音×小" }, { code:"E", name:"トコニャン", icon:"🐈", desc:"雨音、コトコト", group:"中音×中" }, { code:"F", name:"ガオライオン", icon:"🦁", desc:"車の走行音、ザーザー", group:"中音×大" }],
+    [{ code:"G", name:"チリチリピヨ", icon:"🐤", desc:"小鳥の声、チリチリ", group:"高音×小" }, { code:"H", name:"リンリンベル", icon:"🔔", desc:"鈴の音、リンリン", group:"高音×中" }, { code:"I", name:"キーンロボ", icon:"🤖", desc:"金属音、キーン", group:"高音×大" }],
+    [{ code:"J", name:"かくれムシ", icon:"👻", desc:"静寂の中の小さな虫の音", group:"超高音×小" }, { code:"K", name:"ピピット星人", icon:"👾", desc:"高めの電子音", group:"超高音×中" }, { code:"L", name:"ワイバーン", icon:"🦅", desc:"破裂音", group:"超高音×大" }]
+  ];
+
+  const dramaSpots = [
+    { id:0, title:"① 始まりの場所（駅・入り口）", shortName:"① 始まり", emptyIcon:"🤍", doneIcon:"❤️", stampDesc:"綺麗なハート", situation:"状況：冷たいメッセージを受け取り、胸がザワつく。", direction:"🎭 演技指示：消え入りそうな、震える声で吹き込んでください！（約5秒）", userLine:"「わたしのこと、もう好きじゃない……？」", partnerLine:"「……好きとか、嫌いとか、もうそういう次元じゃないんだよ。君はいつも自分のことばかりで、俺がどれだけ我慢してたか考えたことあるのか？ ……次の場所に来いよ。」", seType:"piano" },
+    { id:1, title:"② 思い出の場所（公園・カフェ前）", shortName:"② 思い出", emptyIcon:"🤍", doneIcon:"💔", stampDesc:"ヒビ割れたハート", situation:"状況：一方的な言葉に納得がいかず、不満や本音が溢れ出す。", direction:"🎭 演技指示：怒りと悲しみを込めて、感情をぶつけるように叫んでください！（約7秒）", userLine:"「ひどいよ！わたしだってずっと我慢してた！勝手に決めつけないでよ！」", partnerLine:"「だったら、あの時の嘘はどう説明するんだよ！ もう君の言葉を信じられない。……最後の場所に行くぞ。これで本当に終わりだ。」", seType:"thunder" },
+    { id:2, title:"③ 決裂の場所（見晴らしの良い広場）", shortName:"③ 決裂", emptyIcon:"🤍", doneIcon:"⚡", stampDesc:"真っ二つに割れた衝撃", situation:"状況：決定的なすれ違いを悟り、涙をこらえながら最後の本音を吐き出す。", direction:"🎭 演技指示：涙声で、絞り出すように吹き込んでください！（約7秒）", userLine:"「……ごめんね。本当は、ずっと一緒にいたかったのに……！」", partnerLine:"「……その言葉を、もっと早く聞きたかったよ。……ありがとう。でも、もう行かなきゃ。……さよなら。」", seType:"strings" },
+    { id:3, title:"④ ゴール地点（出口・帰路の駅）", shortName:"④ ゴール", emptyIcon:"🤍", doneIcon:"💧", stampDesc:"涙のしずく", situation:"状況：去っていく相手の背中を見送り、静寂の中で最後の独白を録る。", direction:"🎭 演技指示：吹っ切れたように、静かで力強い声で吹き込んでください！（約6秒）", userLine:"「さよなら、わたしの大切な人。……もう、振り返らない。」", partnerLine:"（遠ざかる足音……そして静寂）", seType:"footsteps" }
+  ];
+
+  const STORAGE_KEY = 'ono_map_gh_v1', DRAMA_KEY = 'ono_drama_gh_v1', STREAK_KEY = 'ono_streak_gh_v1';
+  let audioContext, analyser, microphone, stream, mediaRecorder, audioChunks = [];
+  let isRecording = false, maxDb = -100, detectedHz = 0, map = null, currentSpotTemp = null;
+  let userLat = 35.6812, userLng = 139.7671;
+  let dramaMode = "solo", currentDramaSpotId = 0, dramaRecTarget = "user", tempUserDramaAudio = null, tempPartnerDramaAudio = null, isPlayingTheater = false;
+
+  function getDateStr(offset = 0) {
+    const d = new Date(); d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  function loadStreak() {
+    const data = JSON.parse(localStorage.getItem(STREAK_KEY) || '{"count":0,"lastDate":""}');
+    if (data.lastDate !== getDateStr(0) && data.lastDate !== getDateStr(-1)) data.count = 0;
+    document.getElementById('streakDisplay').innerText = data.count;
+    return data;
+  }
+  function recordDailyStreak() {
+    const data = loadStreak(), today = getDateStr(0), yesterday = getDateStr(-1);
+    if (data.lastDate === today) return;
+    data.count = (data.lastDate === yesterday) ? data.count + 1 : 1;
+    data.lastDate = today;
+    localStorage.setItem(STREAK_KEY, JSON.stringify(data));
+    document.getElementById('streakDisplay').innerText = data.count;
+  }
+  function updateLocation() {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(p => { userLat = p.coords.latitude; userLng = p.coords.longitude; }, () => {}, { timeout: 3000 });
+    }
+  }
+
+  function switchScreen(id) {
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    const target = document.getElementById(id);
+    if (target) target.classList.add('active');
+    if (id === 'mapScreen') {
+      setTimeout(() => {
+        if (!map && window.L) {
+          map = L.map('map').setView([userLat, userLng], 16);
+          L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { attribution: '© 国土地理院', maxZoom: 18 }).addTo(map);
+        }
+        if (map) { map.invalidateSize(); loadSavedMarkers(); }
+      }, 150);
+    } else if (id === 'dexScreen') {
+      renderCharacterDex();
+    } else if (id === 'dramaHomeScreen') {
+      renderDramaHome();
+    }
+    updateHomeStats();
+  }
+
+  function updateHomeStats() {
+    const spots = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    document.getElementById('homeCount').innerText = new Set(spots.map(s => s.code)).size;
+    const dSaved = JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}');
+    document.getElementById('homeDramaCount').innerText = Object.values(dSaved).filter(d => d && d.userAudio).length;
+  }
+
+  document.getElementById('btnGoRecord').addEventListener('click', () => { updateLocation(); switchScreen('recordScreen'); });
+  document.getElementById('btnGoDrama').addEventListener('click', () => { updateLocation(); switchScreen('dramaHomeScreen'); });
+  document.getElementById('btnGoMap').addEventListener('click', () => switchScreen('mapScreen'));
+  document.getElementById('btnGoDex').addEventListener('click', () => switchScreen('dexScreen'));
+  document.querySelectorAll('.back-btn[data-target]').forEach(btn => {
+    btn.addEventListener('click', () => switchScreen(btn.getAttribute('data-target')));
+  });
+
+  function renderCharacterDex() {
+    const spots = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'), counts = {};
+    spots.forEach(s => counts[s.code] = (counts[s.code] || 0) + 1);
+    const grid = document.getElementById('dexGrid'); grid.innerHTML = "";
+    characterMatrix.flat().forEach(c => {
+      const cnt = counts[c.code] || 0;
+      const div = document.createElement('div');
+      div.className = `dex-card ${cnt > 0 ? 'unlocked' : 'locked'}`;
+      div.innerHTML = cnt > 0
+        ? `<div class="dex-icon">${c.icon}</div><div class="dex-name">${c.name}</div><div class="dex-hint">${c.group} (×${cnt})</div>`
+        : `<div class="dex-icon">❓</div><div class="dex-name">？？？</div><div class="dex-hint">${c.group}</div>`;
+      grid.appendChild(div);
+    });
+  }
+
+  document.getElementById('startBtn').addEventListener('click', async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = audioContext.createAnalyser();
+      microphone = audioContext.createMediaStreamSource(stream);
+      microphone.connect(analyser);
+      mediaRecorder = new MediaRecorder(stream); audioChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const hIdx = detectedHz >= 6000 ? 3 : detectedHz >= 2000 ? 2 : detectedHz >= 400 ? 1 : 0;
+        const aIdx = maxDb >= -12 ? 2 : maxDb >= -35 ? 1 : 0;
+        const chara = characterMatrix[hIdx][aIdx];
+        const r = new FileReader(); r.readAsDataURL(new Blob(audioChunks, { type: 'audio/webm' }));
+        r.onloadend = () => {
+          const pInput = document.getElementById('photoInput');
+          if (pInput.files && pInput.files[0]) {
+            const pr = new FileReader(); pr.readAsDataURL(pInput.files[0]);
+            pr.onloadend = () => createTempSpot(chara, r.result, pr.result);
+          } else createTempSpot(chara, r.result, "");
+        };
+      };
+      mediaRecorder.start(); isRecording = true; maxDb = -100; detectedHz = 0;
+      document.getElementById('startBtn').disabled = true; document.getElementById('stopBtn').disabled = false;
+      (function loop() {
+        if (!isRecording) return;
+        const len = analyser.frequencyBinCount, pcm = new Float32Array(len), freq = new Uint8Array(len);
+        analyser.getFloatTimeDomainData(pcm); analyser.getByteFrequencyData(freq);
+        let sum = 0; for (let i = 0; i < len; i++) sum += pcm[i] * pcm[i];
+        const rms = Math.sqrt(sum / len), db = rms > 0 ? 20 * Math.log10(rms) : -100;
+        if (db > maxDb) maxDb = db;
+        let mIdx = 0, mVal = 0; for (let i = 0; i < len; i++) { if (freq[i] > mVal) { mVal = freq[i]; mIdx = i; } }
+        if (db > -45) detectedHz = mIdx * audioContext.sampleRate / analyser.fftSize;
+        document.getElementById('dbDisplay').innerText = db.toFixed(1);
+        document.getElementById('hzDisplay').innerText = Math.round(detectedHz);
+        document.getElementById('ampText').innerText = maxDb >= -12 ? "大" : maxDb >= -35 ? "中" : "小";
+        requestAnimationFrame(loop);
+      })();
+    } catch (e) { alert("マイクの使用を「許可」してください: " + e.message); }
+  });
+
+  document.getElementById('stopBtn').addEventListener('click', () => {
+    isRecording = false; document.getElementById('startBtn').disabled = false; document.getElementById('stopBtn').disabled = true;
+    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+  });
+
+  function createTempSpot(chara, audioData, photoData) {
+    currentSpotTemp = { code: chara.code, name: chara.name, icon: chara.icon, group: chara.group, desc: chara.desc, lat: userLat + (Math.random()-0.5)*0.0004, lng: userLng + (Math.random()-0.5)*0.0004, audio: audioData, photo: photoData };
+    document.getElementById('modalIcon').innerText = chara.icon;
+    document.getElementById('modalName').innerText = chara.name;
+    document.getElementById('modalGroup').innerText = chara.group;
+    document.getElementById('modalDesc').innerText = chara.desc;
+    document.getElementById('modalPhoto').innerHTML = photoData ? `<img src="${photoData}" class="uploaded-img">` : "";
+    document.getElementById('discoveryModal').classList.remove('hidden');
+  }
+
+  document.getElementById('releaseToMapBtn').addEventListener('click', () => {
+    if (currentSpotTemp) {
+      const spots = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); spots.push(currentSpotTemp);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(spots)); currentSpotTemp = null; recordDailyStreak();
+    }
+    document.getElementById('photoInput').value = "";
+    document.getElementById('discoveryModal').classList.add('hidden');
+    switchScreen('mapScreen');
+  });
+
+  function loadSavedMarkers() {
+    if (!map) return;
+    map.eachLayer(l => { if (l instanceof L.Marker) map.removeLayer(l); });
+    const spots = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const dSaved = JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}');
+    const dEntries = Object.entries(dSaved).filter(([_, v]) => v && v.userAudio);
+    if (spots.length > 0 || dEntries.length > 0) {
+      const fog = document.getElementById('fog-overlay'); fog.style.opacity = '0'; setTimeout(() => fog.style.display = 'none', 500);
+      let lastLat = userLat, lastLng = userLng;
+      spots.forEach(s => {
+        lastLat = s.lat; lastLng = s.lng;
+        L.marker([s.lat, s.lng], { icon: L.divIcon({ html:`<div style="font-size:28px;">${s.icon}</div>`, className:'' }) }).addTo(map).bindPopup(`<b>${s.name}</b><br><small>${s.group}</small><br>${s.audio ? `<audio controls src="${s.audio}" style="width:160px;height:28px;"></audio>` : ""}`);
+      });
+      dEntries.forEach(([id, d]) => {
+        const m = dramaSpots[Number(id)]; lastLat = d.lat; lastLng = d.lng;
+        L.marker([d.lat, d.lng], { icon: L.divIcon({ html:`<div style="font-size:28px;">${m.doneIcon}</div>`, className:'' }) }).addTo(map).bindPopup(`<b>${m.title}</b><br><small>${m.userLine}</small><br><audio controls src="${d.userAudio}" style="width:160px;height:28px;"></audio>`);
+      });
+      map.setView([lastLat, lastLng], 16);
+    }
+  }
+
+  document.getElementById('modeSoloBtn').addEventListener('click', () => { dramaMode = "solo"; document.getElementById('modeSoloBtn').classList.add('active'); document.getElementById('modeDuoBtn').classList.remove('active'); });
+  document.getElementById('modeDuoBtn').addEventListener('click', () => { dramaMode = "duo"; document.getElementById('modeDuoBtn').classList.add('active'); document.getElementById('modeSoloBtn').classList.remove('active'); });
+
+  function renderDramaHome() {
+    const saved = JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}');
+    const sGrid = document.getElementById("stampGrid"), sList = document.getElementById("spotList");
+    sGrid.innerHTML = ""; sList.innerHTML = ""; let doneCnt = 0;
+    dramaSpots.forEach(s => {
+      const isDone = !!saved[s.id]?.userAudio; if (isDone) doneCnt++;
+      const slot = document.createElement("div"); slot.className = `stamp-slot ${isDone ? "done" : ""}`;
+      slot.addEventListener('click', () => openDramaRecScreen(s.id));
+      slot.innerHTML = `<div style="font-size:1.8rem;">${isDone ? s.doneIcon : s.emptyIcon}</div><div style="font-size:0.65rem;">${s.shortName}</div>`;
+      sGrid.appendChild(slot);
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = `spot-btn ${isDone ? "completed" : ""}`;
+      btn.addEventListener('click', () => openDramaRecScreen(s.id));
+      btn.innerHTML = `<div><b>${s.title}</b><br><small style="color:#ced4da;">${isDone ? s.stampDesc : "タップして録音"}</small></div><span>${isDone ? "済✔" : "未収録"}</span>`;
+      sList.appendChild(btn);
+    });
+    const tBtn = document.getElementById("openTheaterBtn");
+    tBtn.disabled = doneCnt < 4;
+    tBtn.innerText = doneCnt === 4 ? "🎬 完成したラジオドラマを聴く！" : `🎬 あと ${4 - doneCnt} スポットで完成！`;
+  }
+
+  document.getElementById('openTheaterBtn').addEventListener('click', () => switchScreen('theaterScreen'));
+
+  function openDramaRecScreen(id) {
+    updateLocation(); currentDramaSpotId = id; const s = dramaSpots[id];
+    const saved = (JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}'))[id] || {};
+    tempUserDramaAudio = saved.userAudio || null; tempPartnerDramaAudio = saved.partnerAudio || null;
+    document.getElementById("recSpotTitle").innerText = s.title;
+    document.getElementById("recSituation").innerText = s.situation;
+    document.getElementById("recDirection").innerText = s.direction;
+    document.getElementById("recUserLine").innerText = s.userLine;
+    document.getElementById("recPartnerLine").innerText = s.partnerLine;
+    document.getElementById("duoPartnerBox").style.display = dramaMode === "duo" ? "block" : "none";
+    updateDramaPreviews(); switchScreen("dramaRecScreen");
+  }
+
+  function updateDramaPreviews() {
+    document.getElementById("userPreview").innerHTML = tempUserDramaAudio ? `<small style="color:#51cf66;">✔ 録音済</small><audio controls src="${tempUserDramaAudio}" style="width:100%;height:30px;"></audio>` : "";
+    document.getElementById("partnerPreview").innerHTML = tempPartnerDramaAudio ? `<small style="color:#74c0fc;">✔ 相手録音済</small><audio controls src="${tempPartnerDramaAudio}" style="width:100%;height:30px;"></audio>` : "";
+    document.getElementById("saveSpotBtn").disabled = dramaMode === "solo" ? !tempUserDramaAudio : (!tempUserDramaAudio || !tempPartnerDramaAudio);
+  }
+
+  async function startDramaRec(target) {
+    try {
+      dramaRecTarget = target; stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream); audioChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const r = new FileReader(); r.readAsDataURL(new Blob(audioChunks, { type: "audio/webm" }));
+        r.onloadend = () => { if (dramaRecTarget === "user") tempUserDramaAudio = r.result; else tempPartnerDramaAudio = r.result; updateDramaPreviews(); };
+      };
+      mediaRecorder.start();
+      document.getElementById("startUserRecBtn").disabled = true; document.getElementById("startPartnerRecBtn").disabled = true; document.getElementById("stopDramaRecBtn").disabled = false;
+    } catch (e) { alert("マイクの使用を「許可」してください: " + e.message); }
+  }
+
+  document.getElementById('startUserRecBtn').addEventListener('click', () => startDramaRec('user'));
+  document.getElementById('startPartnerRecBtn').addEventListener('click', () => startDramaRec('partner'));
+  document.getElementById('stopDramaRecBtn').addEventListener('click', () => {
+    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    document.getElementById("startUserRecBtn").disabled = false; document.getElementById("startPartnerRecBtn").disabled = false; document.getElementById("stopDramaRecBtn").disabled = true;
+  });
+
+  document.getElementById('saveSpotBtn').addEventListener('click', () => {
+    const saved = JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}');
+    saved[currentDramaSpotId] = { userAudio: tempUserDramaAudio, partnerAudio: tempPartnerDramaAudio, lat: userLat + (Math.random()-0.5)*0.0004, lng: userLng + (Math.random()-0.5)*0.0004 };
+    localStorage.setItem(DRAMA_KEY, JSON.stringify(saved)); recordDailyStreak(); switchScreen("dramaHomeScreen");
+  });
+
+  function playSE(type) {
+    return new Promise(res => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(), osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.connect(g); g.connect(ctx.destination); const now = ctx.currentTime;
+        osc.type = type === "thunder" ? "sawtooth" : "triangle";
+        osc.frequency.setValueAtTime(type === "notify" ? 880 : type === "thunder" ? 80 : 240, now);
+        g.gain.setValueAtTime(0.2, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+        osc.start(now); osc.stop(now + 0.9); setTimeout(res, 950);
+      } catch (e) { setTimeout(res, 600); }
+    });
+  }
+
+  function speakText(txt) {
+    return new Promise(res => {
+      if (!("speechSynthesis" in window)) { setTimeout(res, 2000); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt.replace(/[「」]/g, "")); u.lang = "ja-JP"; u.pitch = 0.85; u.onend = res; u.onerror = res;
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  document.getElementById('btnExitTheater').addEventListener('click', () => {
+    isPlayingTheater = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); switchScreen('dramaHomeScreen');
+  });
+
+  document.getElementById('playFullDramaBtn').addEventListener('click', async () => {
+    if (isPlayingTheater) return; isPlayingTheater = true;
+    const btn = document.getElementById("playFullDramaBtn"); btn.disabled = true; btn.innerText = "🔊 上演中…";
+    const sp = document.getElementById("stageSpeaker"), ln = document.getElementById("stageLine"), saved = JSON.parse(localStorage.getItem(DRAMA_KEY) || '{}');
+    sp.innerText = "【オープニング】"; ln.innerText = "（相手）「……今、どこにいる？ 最後に一度だけ伝えたいことがある。……いつもの場所で待ってる。」";
+    await playSE("notify"); if (!isPlayingTheater) return;
+    await speakText("今、どこにいる？ 最後に一度だけ伝えたいことがある。いつもの場所で待ってる。");
+    for (let i = 0; i < 4; i++) {
+      if (!isPlayingTheater) return;
+      const s = dramaSpots[i], a = saved[i];
+      sp.innerText = `【${s.title}】 あなたの声`; ln.innerText = s.userLine;
+      if (a?.userAudio) {
+        await new Promise(r => { const au = new Audio(a.userAudio); au.onended = r; au.onerror = r; au.play().catch(r); });
+      }
+      if (!isPlayingTheater) return; await playSE(s.seType);
+      if (i < 3) {
+        sp.innerText = `【${s.title}】 相手の返信`; ln.innerText = s.partnerLine;
+        if (dramaMode === "duo" && a?.partnerAudio) {
+          await new Promise(r => { const au = new Audio(a.partnerAudio); au.onended = r; au.onerror = r; au.play().catch(r); });
+        } else {
+          await speakText(s.partnerLine);
+        }
+      }
+    }
+    if (!isPlayingTheater) return;
+    sp.innerText = "【エンディング】"; ln.innerText = "「こうして二人の季節は終わった。『サヨナラの足音』、完。」";
+    await speakText("こうして二人の季節は終わった。サヨナラの足音、完。");
+    isPlayingTheater = false; btn.disabled = false; btn.innerText = "▶ もう一度聴く";
+  });
+
+  document.getElementById('clearDataBtn').addEventListener('click', () => {
+    if (confirm("すべてのデータをリセットしますか？")) { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(DRAMA_KEY); localStorage.removeItem(STREAK_KEY); location.reload(); }
+  });
+
+  loadStreak(); updateHomeStats();
+})();
+</script>
+</body>
+</html>
